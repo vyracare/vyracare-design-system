@@ -27,7 +27,9 @@ function parseVersion(version) {
 
 function bumpVersion(version, commitMessage) {
   const { major, minor, patch } = parseVersion(version);
-  const normalizedMessage = commitMessage.trim().toLowerCase();
+  // Merge commits use a generated first line and carry the PR title below it.
+  const lines = commitMessage.split(/\r?\n/).map((line) => line.trim().toLowerCase());
+  const normalizedMessage = lines.find((line) => /^(chore|feat|fix)(?:\b|\(|:)/.test(line)) || '';
 
   if (normalizedMessage.startsWith('chore')) {
     return `${major + 1}.0.0`;
