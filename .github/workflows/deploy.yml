@@ -70,6 +70,10 @@ jobs:
             npm install --package-lock-only --legacy-peer-deps
           fi
 
+      - name: Verify versioning for merge commits
+        working-directory: ${{ steps.resolve.outputs.workdir }}
+        run: node --test scripts/bump-ci-version.test.mjs
+
       - name: Install dependencies
         working-directory: ${{ steps.resolve.outputs.workdir }}
         shell: bash
