@@ -7,6 +7,8 @@ describe('VcImagePickerComponent', () => {
   let input: HTMLInputElement;
 
   beforeEach(async () => {
+    URL.createObjectURL = jest.fn().mockReturnValue('blob:preview');
+    URL.revokeObjectURL = jest.fn();
     await TestBed.configureTestingModule({ imports: [VcImagePickerComponent] }).compileComponents();
     fixture = TestBed.createComponent(VcImagePickerComponent);
     component = fixture.componentInstance;
@@ -35,6 +37,25 @@ describe('VcImagePickerComponent', () => {
     expect(emit).toHaveBeenCalledTimes(2);
     expect(emit).toHaveBeenLastCalledWith(file);
     expect(component.error()).toBe('');
+    expect(fixture.nativeElement.querySelector('img').getAttribute('src')).toBe('blob:preview');
+    expect(fixture.nativeElement.textContent).toContain('photo.png');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+  });
+
+  it('shows the current image before selection and restores it when selection is invalid', () => {
+    fixture.componentRef.setInput('imageUrl', 'https://example.test/photo.png');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('img').getAttribute('src')).toBe(component.imageUrl);
+    choose(new File(['abc'], 'photo.png', { type: 'image/png' }));
+    choose(new File(['abc'], 'bad.txt', { type: 'text/plain' }));
+    expect(fixture.nativeElement.querySelector('img').getAttribute('src')).toBe(component.imageUrl);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+  });
+
+  it('releases the preview on destruction', () => {
+    choose(new File(['abc'], 'photo.png', { type: 'image/png' }));
+    fixture.destroy();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
   });
 
   it.each([

@@ -1,0 +1,18 @@
+<div class="image-picker">
+  <div class="image-picker__preview" role="img" [attr.aria-label]="preview() ? 'Prévia da imagem selecionada' : 'Imagem atual'">
+    @if (preview() || imageUrl) {
+      <img [src]="preview() || imageUrl" alt="">
+    } @else {
+      <span aria-hidden="true">{{ initials || '?' }}</span>
+    }
+  </div>
+  <div class="image-picker__content">
+    <span class="image-picker__title">{{ previewLabel }}</span>
+    <p class="image-picker__help" [id]="inputId + '-help'">JPEG ou PNG, até {{ maxBytes / 1024 }} KB.</p>
+    <input class="image-picker__input" [id]="inputId" type="file" accept="image/jpeg,image/png"
+      [attr.aria-describedby]="inputId + '-help ' + inputId + '-error'" (change)="choose($event)" (cancel)="cancel()">
+    <label class="image-picker__button" [for]="inputId">{{ label }}</label>
+    @if (fileName()) { <span class="image-picker__filename">{{ fileName() }}</span> }
+    <p class="image-picker__error" [id]="inputId + '-error'" role="alert">{{ error() }}</p>
+  </div>
+</div>
