@@ -1,5 +1,6 @@
 export * from './lib/vyracare-ui.module';
 export * from './lib/components/avatar/avatar.component';
+export * from './lib/components/image-picker/image-picker.component';
 export * from './lib/components/avatar/model/avatar.model';
 export * from './lib/components/autocomplete/autocomplete.component';
 export * from './lib/components/autocomplete/model/autocomplete.model';

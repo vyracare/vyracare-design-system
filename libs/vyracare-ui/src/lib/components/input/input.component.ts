@@ -27,6 +27,8 @@ export class VcInputComponent implements ControlValueAccessor {
   @Input() label = '';
   /** Placeholder rendered by the internal input. */
   @Input() placeholder = '';
+  /** Browser autocomplete hint for credentials and personal information. */
+  @Input() autocomplete = '';
   /** Native input type. */
   @Input() type: VcInputType = 'text';
   /** Optional mask applied while the user types. */
