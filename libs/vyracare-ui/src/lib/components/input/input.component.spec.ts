@@ -6,6 +6,13 @@ describe('VcInputComponent', () => {
   let fixture: ComponentFixture<VcInputComponent>;
   let component: VcInputComponent;
 
+  it('applies the autocomplete hint to the native input', () => {
+    fixture.componentRef.setInput('type', 'password');
+    fixture.componentRef.setInput('autocomplete', 'current-password');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input').getAttribute('autocomplete')).toBe('current-password');
+  });
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [VcInputComponent]
