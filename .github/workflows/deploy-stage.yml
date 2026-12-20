@@ -1,0 +1,194 @@
+name: CI-Library and Publish Dev-HML
+
+on:
+  push:
+    branches:
+      - develop
+      - 'release/**'
+  pull_request:
+    branches:
+      - develop
+      - 'release/**'
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '26.15.1'
+  AWS_REGION: us-east-1
+  AWS_ACCOUNT_ID: '510253726006'
+  CODEARTIFACT_DOMAIN: vyracare-design-system
+  CODEARTIFACT_REPO: vyracare-design-system
+  STORYBOOK_BUCKET_NAME: vyracare-design-system-storybook
+  PLAYGROUND_BUCKET_NAME: vyracare-design-system-playground
+
+jobs:
+  validate:
+    name: Validate design system
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Use npmjs registry for install
+        run: npm config set registry https://registry.npmjs.org/
+
+      - name: Install dependencies
+        env:
+          NPM_CONFIG_LEGACY_PEER_DEPS: 'true'
+          NPM_CONFIG_PRODUCTION: 'false'
+          NPM_CONFIG_OMIT: ''
+        run: npm ci --legacy-peer-deps --include=dev --omit=peer
+
+      - name: Test version scripts
+        run: node --test scripts/*.test.mjs
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Build library
+        run: npm run build
+
+      - name: Build Storybook
+        run: npm run storybook:build
+
+      - name: Build Playground
+        run: npm run playground:build
+
+  publish-stage:
+    name: Publish Dev or HML channel
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/release/'))
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Resolve stage channel
+        id: channel
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" == "develop" ]]; then
+            channel=dev
+          elif [[ "$GITHUB_REF_NAME" == release/* ]]; then
+            channel=hml
+          else
+            echo "Unsupported branch for staged publication: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          echo "name=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Validate AWS credentials and existing staging hosts
+        env:
+          CHANNEL: ${{ steps.channel.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws sts get-caller-identity >/dev/null
+          for bucket in "$STORYBOOK_BUCKET_NAME" "$PLAYGROUND_BUCKET_NAME"; do
+            aws s3api head-bucket --bucket "$bucket" >/dev/null
+            distribution_id=$(aws cloudfront list-distributions \
+              --query "DistributionList.Items[?contains(Origins.Items[0].DomainName, '$bucket')].Id | [0]" \
+              --output text)
+            if [[ -z "$distribution_id" || "$distribution_id" == "None" ]]; then
+              echo "No CloudFront distribution found for existing bucket $bucket; no infrastructure will be created by this workflow." >&2
+              exit 1
+            fi
+          done
+          echo "Publishing only to existing $CHANNEL prefixes; this workflow does not run Terraform."
+
+      - name: Use npmjs registry for install
+        run: npm config set registry https://registry.npmjs.org/
+
+      - name: Install dependencies
+        env:
+          NPM_CONFIG_LEGACY_PEER_DEPS: 'true'
+          NPM_CONFIG_PRODUCTION: 'false'
+          NPM_CONFIG_OMIT: ''
+        run: npm ci --legacy-peer-deps --include=dev --omit=peer
+
+      - name: Set immutable stage package version
+        env:
+          RELEASE_CHANNEL: ${{ steps.channel.outputs.name }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node scripts/set-channel-version.mjs
+
+      - name: Build staged package and sites
+        env:
+          CHANNEL: ${{ steps.channel.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build
+          npm run storybook:build
+          npm run playground:build -- --base-href="/$CHANNEL/"
+
+      - name: Login to CodeArtifact
+        run: |
+          aws codeartifact login \
+            --tool npm \
+            --domain "$CODEARTIFACT_DOMAIN" \
+            --domain-owner "$AWS_ACCOUNT_ID" \
+            --repository "$CODEARTIFACT_REPO" \
+            --region "$AWS_REGION"
+
+      - name: Publish immutable package to the channel tag
+        env:
+          CHANNEL: ${{ steps.channel.outputs.name }}
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          test -f package.json
+          test -f types/vyracare-design-system.d.ts
+          npm publish --tag "$CHANNEL"
+
+      - name: Deploy Storybook and Playground to isolated prefixes
+        env:
+          CHANNEL: ${{ steps.channel.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          playground_dist="dist/playground"
+          if [[ -d "$playground_dist/browser" ]]; then
+            playground_dist="$playground_dist/browser"
+          fi
+          test -f dist/storybook/index.html
+          test -f "$playground_dist/index.html"
+          aws s3 sync dist/storybook "s3://$STORYBOOK_BUCKET_NAME/$CHANNEL/" --delete
+          aws s3 sync "$playground_dist" "s3://$PLAYGROUND_BUCKET_NAME/$CHANNEL/" --delete
+
+      - name: Invalidate only the selected stage paths
+        env:
+          CHANNEL: ${{ steps.channel.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for bucket in "$STORYBOOK_BUCKET_NAME" "$PLAYGROUND_BUCKET_NAME"; do
+            distribution_id=$(aws cloudfront list-distributions \
+              --query "DistributionList.Items[?contains(Origins.Items[0].DomainName, '$bucket')].Id | [0]" \
+              --output text)
+            aws cloudfront create-invalidation \
+              --distribution-id "$distribution_id" \
+              --paths "/$CHANNEL/*"
+          done
