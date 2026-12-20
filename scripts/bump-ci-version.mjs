@@ -16,13 +16,16 @@ function writeJson(filePath, data) {
 }
 
 function parseVersion(version) {
-  const [major, minor, patch] = version.split('.').map(Number);
-
-  if ([major, minor, patch].some((value) => Number.isNaN(value))) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(version);
+  if (!match) {
     throw new Error(`Unsupported version format: ${version}`);
   }
 
-  return { major, minor, patch };
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+  };
 }
 
 function bumpVersion(version, commitMessage) {
