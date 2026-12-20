@@ -14,11 +14,11 @@ export type { VcAvatarSize, VcAvatarTone } from './model/avatar.model';
 })
 export class VcAvatarComponent {
   /** Initials rendered when no image is available. */
-  @Input() initials = '';
+  @Input() initials: string | null | undefined = '';
   /** Display name used for accessibility and fallback initials generation. */
-  @Input() name = '';
+  @Input() name: string | null | undefined = '';
   /** Optional image URL rendered inside the avatar. */
-  @Input() imageUrl = '';
+  @Input() imageUrl: string | null | undefined = '';
   /** Visual size token. */
   @Input() size: VcAvatarSize = 'md';
   /** Color treatment token. */
@@ -33,7 +33,7 @@ export class VcAvatarComponent {
   /** Accessibility label exposed by the avatar container. */
   @HostBinding('attr.aria-label')
   get ariaLabel(): string {
-    return this.name || this.fallbackInitials || 'Avatar';
+    return this.name?.trim() || this.fallbackInitials || 'Avatar';
   }
 
   /** Exposes the avatar as an image-like semantic element. */
@@ -41,18 +41,18 @@ export class VcAvatarComponent {
 
   /** Whether the avatar should render an image. */
   get hasImage(): boolean {
-    return this.imageUrl.trim().length > 0;
+    return typeof this.imageUrl === 'string' && this.imageUrl.trim().length > 0;
   }
 
   /** Fallback initials derived from explicit initials or display name. */
   get fallbackInitials(): string {
-    const explicitInitials = this.initials.trim();
+    const explicitInitials = this.initials?.trim() || '';
 
     if (explicitInitials) {
       return explicitInitials.toUpperCase();
     }
 
-    const words = this.name
+    const words = (this.name || '')
       .trim()
       .split(/\s+/)
       .filter(Boolean);

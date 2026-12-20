@@ -38,6 +38,18 @@ describe('VcAvatarComponent', () => {
     expect(image?.src).toContain('https://example.com/avatar.png');
   });
 
+  it('renders fallback initials when optional identity inputs are missing', () => {
+    component.initials = undefined;
+    component.name = undefined;
+    component.imageUrl = undefined;
+
+    expect(() => fixture.detectChanges()).not.toThrow();
+    expect(component.hasImage).toBe(false);
+    expect(component.fallbackInitials).toBe('');
+    expect(fixture.nativeElement.getAttribute('aria-label')).toBe('Avatar');
+    expect(fixture.nativeElement.textContent).toContain('?');
+  });
+
   it('applies size and tone classes to the host', () => {
     component.size = 'xl';
     component.tone = 'cool';
