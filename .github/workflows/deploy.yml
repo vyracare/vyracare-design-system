@@ -319,7 +319,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version=$(aws codeartifact list-package-versions \
+          versions_json=$(aws codeartifact list-package-versions \
             --domain "$CODEARTIFACT_DOMAIN" \
             --domain-owner "$AWS_ACCOUNT_ID" \
             --repository "$CODEARTIFACT_REPO" \
@@ -327,10 +327,21 @@ jobs:
             --namespace vyracare \
             --package design-system \
             --status Published \
-            --sort-by PUBLISHED_TIME \
-            --max-results 1 \
-            --query 'versions[0].version' \
-            --output text)
+            --query 'versions[].version' \
+            --output json)
+          version=$(VERSIONS_JSON="$versions_json" node -e '
+            const versions = JSON.parse(process.env.VERSIONS_JSON || "[]");
+            const stable = versions.filter((value) => /^\d+\.\d+\.\d+$/.test(value));
+            stable.sort((left, right) => {
+              const a = left.split(".").map(Number);
+              const b = right.split(".").map(Number);
+              for (let index = 0; index < 3; index += 1) {
+                if (a[index] !== b[index]) return a[index] - b[index];
+              }
+              return 0;
+            });
+            console.log(stable.at(-1) || "");
+          ')
 
           if [ -z "$version" ] || [ "$version" = "None" ]; then
             version=$(node -p "require('./package.json').version")
