@@ -178,7 +178,7 @@ jobs:
           aws s3 sync dist/storybook "s3://$STORYBOOK_BUCKET_NAME/$CHANNEL/" --delete
           aws s3 sync "$playground_dist" "s3://$PLAYGROUND_BUCKET_NAME/$CHANNEL/" --delete
 
-      - name: Invalidate only the selected stage paths
+      - name: Invalidate and verify only the selected stage paths
         env:
           CHANNEL: ${{ steps.channel.outputs.name }}
         shell: bash
@@ -188,7 +188,21 @@ jobs:
             distribution_id=$(aws cloudfront list-distributions \
               --query "DistributionList.Items[?contains(Origins.Items[0].DomainName, '$bucket')].Id | [0]" \
               --output text)
-            aws cloudfront create-invalidation \
+            domain=$(aws cloudfront get-distribution \
+              --id "$distribution_id" \
+              --query 'Distribution.DomainName' \
+              --output text)
+            invalidation_id=$(aws cloudfront create-invalidation \
               --distribution-id "$distribution_id" \
-              --paths "/$CHANNEL/*"
+              --paths "/$CHANNEL/*" \
+              --query 'Invalidation.Id' \
+              --output text)
+            aws cloudfront wait invalidation-completed \
+              --distribution-id "$distribution_id" \
+              --id "$invalidation_id"
+
+            url="https://$domain/$CHANNEL/index.html"
+            curl --retry 12 --retry-delay 10 --retry-all-errors --max-time 30 \
+              --fail --silent --show-error --output /dev/null "$url"
+            echo "Verified HTTP 200: $url"
           done
